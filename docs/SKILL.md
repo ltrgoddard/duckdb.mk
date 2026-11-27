@@ -254,10 +254,10 @@ results and report what was verified:
    Point to useful steps in `make inspect`, and mention anything you could
    not build or test.
 
-If the project's `AGENTS.md` has the line
-`<!-- make context writes the rest of this file -->`, run `make context`
-after a build that changes models or columns. To change what the agent sees
-next time, edit the text above that line, or `CONTEXT` in the Makefile.
+If the project has a `tables/SCHEMA.md`, it summarises the tables and
+queries. Your system prompt can include it. A build writes it again if the
+project's Makefile adds it to `all`; otherwise run `make tables/SCHEMA.md`.
+To change which queries it holds, edit `CONTEXT` in the Makefile.
 
 To rebuild one table, `touch` its model's file and run `make`.
 `make -B` rebuilds a target and everything it depends on.

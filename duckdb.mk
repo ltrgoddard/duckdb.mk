@@ -21,7 +21,7 @@ recheck = $(if $(filter-out FORCE,$?)$(findstring B,$(flags)),,$(if $($@.sources
 
 all:
 clean: ; rm -rf $(BUILD)
-.PHONY: all test shell query inspect context clean FORCE
+.PHONY: all test shell query inspect clean FORCE
 .DELETE_ON_ERROR:
 
 ifneq ($(filter-out clean,$(or $(MAKECMDGOALS),all)),)
@@ -48,7 +48,7 @@ $(filter-out %.parquet,$(models)): $(wildcard macros) $(macros)
 $(tests): test/%: tests/%.sql $(macros)
 	@$(run) "$$PRELUDE" -c "$$ASSERT ($(sql)$$PASS"
 
-shell query inspect context: export VIEWS = $(foreach m,$(models),$(if $(wildcard $m),$($m.view)))
+shell query inspect: export VIEWS = $(foreach m,$(models),$(if $(wildcard $m),$($m.view)))
 shell:
 	@$(DUCKDB) $(macros:%=-cmd '.read %') -cmd "$$VIEWS"
 query:
@@ -56,13 +56,10 @@ query:
 	@$(DUCKDB) -init /dev/null -bail -csv -cmd '.output /dev/null' \
 	  $(macros:%=-cmd '.read %') -cmd "$$VIEWS" -cmd '.output' -c "$$Q"
 
-# AGENTS.md to its marker line, then the tables and the queries in CONTEXT
-context:
-	@{ awk '$$0 == "$(mark)" {exit} 1' AGENTS.md 2>/dev/null; echo '$(mark)'; \
-	  $(db) -cmd "$$VIEWS" -c "$$CARD"; } > AGENTS.md.tmp && \
-	  mv AGENTS.md.tmp AGENTS.md
-	@echo "AGENTS.md: $$(wc -c < AGENTS.md | tr -d ' ') bytes"
-mark := <!-- make context writes the rest of this file -->
+$(BUILD)/SCHEMA.md: export VIEWS = $(foreach m,$(models),$($m.view))
+$(BUILD)/SCHEMA.md: $(BUILD)/plan.mk $(models)
+	@$(db) -cmd "$$VIEWS" -c "$$SCHEMA" > $@
+	$(if $(quiet),,@echo "$@: $$(wc -c < $@ | tr -d ' ') bytes")
 
 # cat gives duckdb its input, so that it stays, with no prompt, until that ends
 inspect: $(page)
@@ -292,10 +289,10 @@ from (
 order by line;
 endef
 
-# the context: each model, its source, the models it reads and its columns
-# (if built; a type of over 200 characters by its name alone), then the files
-# in CONTEXT, the least recently changed first
-define CARD
+# a project summary for an agent: each model, its source, the models it
+# reads and its columns (a type of over 200 characters by its name alone),
+# then the files in CONTEXT, the least recently changed first
+define SCHEMA
 create table l as select unnest(string_split(content, chr(10))) as l
 from read_text('$(BUILD)/plan.mk');
 create table v as
@@ -304,11 +301,12 @@ select unnest(regexp_extract(l, '^(\S+)\.view := .*"([^"]+)"\."([^"]+)"',
 from l where l like '%.view := %';
 create table e as
 select unnest(regexp_extract(l, '^(\S+): (\S+)$$', ['t', 'd'])) from l;
+select '# Schema' || chr(10);
 select '## Tables' || chr(10);
 select format('`{}.{}`, from `{}`{}:{}{}', v.s, v.n, any_value(f.d),
   coalesce(', reads '
     || string_agg(distinct '`' || r.s || '.' || r.n || '`', ', '), ''),
-  chr(10), coalesce(any_value(c.cols), 'not built') || chr(10))
+  chr(10), any_value(c.cols) || chr(10))
 from v
 left join e as f on f.t = v.t and f.d like 'models/%'
 left join e as x on x.t = v.t
@@ -419,4 +417,4 @@ define PASS
 $(if $(quiet),,select '$@: pass';)
 endef
 
-export PLAN PRELUDE FRESH WRITE ASSERT PASS BROWSE LOG GLOBAL CARD
+export PLAN PRELUDE FRESH WRITE ASSERT PASS BROWSE LOG GLOBAL SCHEMA

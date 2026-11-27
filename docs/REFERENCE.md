@@ -5,7 +5,7 @@
 - [Models](#names): names and [partitions](#partitioned-models)
 - [Dependencies](#dependencies) and [rebuilds](#rebuilds)
 - [Output](#output) and [errors](#errors)
-- [Inspector](#inspector), [agent context](#agent-context) and [agent skill](#agent-skill)
+- [Inspector](#inspector), [agent schema](#agent-schema) and [agent skill](#agent-skill)
 
 ## Requirements
 
@@ -56,7 +56,7 @@ All directories are optional. Run `make` from the project root.
 | `BUILD`  | `tables` | Output directory            |
 | `PARQUET` | none    | Extra Parquet writer options, e.g. `compression zstd, row_group_size 10000` |
 | `PORT`   | `9494`   | Port of the inspector's DuckDB |
-| `CONTEXT` | `models/**/*.sql` | Files that `make context` copies into `AGENTS.md`; empty for none |
+| `CONTEXT` | `models/**/*.sql` | Files whose text `$(BUILD)/SCHEMA.md` holds; empty for none |
 
 Set them before the `include` or on the command line. `PARQUET` can also be
 set for one model or a group of them with a target-specific variable:
@@ -75,7 +75,7 @@ rebuild a model: run `make -B` on the models it applies to.
 | `shell`                  | Open DuckDB with the macros and a view of each built model; build nothing |
 | `query`                  | Run the query in `Q` as `shell` would, print CSV; build nothing |
 | `inspect`                | Open the inspector and log its queries; build nothing |
-| `context`                | Write the models, their columns and the `CONTEXT` files at the end of `AGENTS.md`; build nothing |
+| `$(BUILD)/SCHEMA.md`     | Build every model, then write its name, file, inputs and columns, and the `CONTEXT` files |
 | `clean`                  | Remove `$(BUILD)`                                    |
 
 Standard Make flags apply: `-j` builds in parallel, and `-s` hides row counts
@@ -351,41 +351,31 @@ jsDelivr, so the first load needs a network connection. On macOS, Make sends
 the address to the browser with AppleScript, as
 `open` drops the part after `#` from a file's address.
 
-## Agent context
+## Agent schema
 
-`make context` writes a summary of the project for a coding agent that
-reads `AGENTS.md`. It keeps the file up to a marker line and replaces the
-text after that line. If the file has no marker line, the command adds the
-marker and the summary at the end. Write your own instructions above the
-marker line:
+`make $(BUILD)/SCHEMA.md` builds every model, then writes a summary of the
+project for a coding agent. The file has two sections:
 
-```markdown
-# Instructions
-
-Keep each model short.
-
-<!-- make context writes the rest of this file -->
-```
-
-The summary has two sections:
-
-- **Tables.** For each model: its name, its file, the models that it reads
-  and, if it is built, its columns and their types. A type of more than
-  200 characters, such as a `GEOMETRY` with its coordinate system, shows
-  only its name.
+- **Tables.** For each model: its name, its file, the models that it reads,
+  and its columns and their types. A type of more than 200 characters, such
+  as a `GEOMETRY` with its coordinate system, shows only its name.
 - **Queries.** The text of each file in `CONTEXT`, in order of the time it
   last changed, oldest first.
 
-The command prints the size of `AGENTS.md` in bytes. For a large project,
-set `CONTEXT` to the models that the agent works on, such as
+Make writes the file again when a model's table or the plan changes. It
+prints the size of the file in bytes. For a large project, set `CONTEXT` to
+the models that the agent works on, such as
 `CONTEXT = models/summary/*.sql`, or set it to empty for the tables only.
+A changed `CONTEXT` does not rebuild the file: run `make -B` on it.
 
-A local inference server can cache the prompt prefix that holds
-`AGENTS.md`, for example as a snapshot, and read it again in a fraction of a
-second. A change in `AGENTS.md` makes the server process the text again from
-the first changed character. Thus the order puts the text that changes
-least first. Run `make context` after a session, not during it: the agent
-already has its own edits in the conversation.
+To make the file on every build, add it to `all` after the include:
+
+```make
+all: tables/SCHEMA.md
+```
+
+To give the file to an agent, see the
+[recipe](RECIPES.md#give-a-coding-agent-the-schema).
 
 ## Agent skill
 

@@ -74,3 +74,30 @@ the source rebuilds the models that read it.
 
 Keep the variable first and the rest of the path in one literal, as above.
 Other expressions that construct paths at run time are not tracked.
+
+## Give a coding agent the schema
+
+Make `tables/SCHEMA.md` on every build, with the queries of one part of the
+project:
+
+```make
+CONTEXT = models/summary/*.sql
+all: tables/SCHEMA.md
+```
+
+Then add the file to the agent's system prompt. For
+[hax](https://github.com/OleksandrChekhovskyi/hax), give its absolute path,
+as hax ignores a relative one:
+
+```sh
+HAX_SYSTEM_PROMPT_APPEND=@$PWD/tables/SCHEMA.md hax
+```
+
+hax puts the file after its base prompt, before its environment section and
+`AGENTS.md`. A local inference server that caches the prompt prefix, such as
+[gall](https://github.com/ltrgoddard/gall), then reads the summary back
+from its cache in each session. When the file changes, the server processes
+the prompt again from the first changed character. Thus the file puts the
+text that changes least first: the tables, then the queries from the oldest
+change to the newest. The agent's own edits are already in its conversation,
+so the next session is the first that needs the new file.
