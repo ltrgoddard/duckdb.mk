@@ -254,6 +254,11 @@ results and report what was verified:
    Point to useful steps in `make inspect`, and mention anything you could
    not build or test.
 
+If the project's `AGENTS.md` has the line
+`<!-- make context writes the rest of this file -->`, run `make context`
+after a build that changes models or columns. To change what the agent sees
+next time, edit the text above that line, or `CONTEXT` in the Makefile.
+
 To rebuild one table, `touch` its model's file and run `make`.
 `make -B` rebuilds a target and everything it depends on.
 

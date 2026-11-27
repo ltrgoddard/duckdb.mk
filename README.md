@@ -71,6 +71,7 @@ make test            # run SQL tests
 make shell           # query the built tables in DuckDB
 make query Q="from revenue"  # run one query, print CSV
 make inspect         # explore the project in the browser
+make context         # write the tables and queries into AGENTS.md
 ```
 
 See [`example/`](example/) for a complete project analysing methane emissions

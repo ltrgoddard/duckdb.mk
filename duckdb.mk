@@ -1,6 +1,7 @@
 DUCKDB ?= duckdb
 BUILD  ?= tables
 PORT   ?= 9494
+CONTEXT ?= models/**/*.sql
 , := ,
 
 self   := $(lastword $(MAKEFILE_LIST))
@@ -20,7 +21,7 @@ recheck = $(if $(filter-out FORCE,$?)$(findstring B,$(flags)),,$(if $($@.sources
 
 all:
 clean: ; rm -rf $(BUILD)
-.PHONY: all test shell query inspect clean FORCE
+.PHONY: all test shell query inspect context clean FORCE
 .DELETE_ON_ERROR:
 
 ifneq ($(filter-out clean,$(or $(MAKECMDGOALS),all)),)
@@ -47,13 +48,21 @@ $(filter-out %.parquet,$(models)): $(wildcard macros) $(macros)
 $(tests): test/%: tests/%.sql $(macros)
 	@$(run) "$$PRELUDE" -c "$$ASSERT ($(sql)$$PASS"
 
-shell query inspect: export VIEWS = $(foreach m,$(models),$(if $(wildcard $m),$($m.view)))
+shell query inspect context: export VIEWS = $(foreach m,$(models),$(if $(wildcard $m),$($m.view)))
 shell:
 	@$(DUCKDB) $(macros:%=-cmd '.read %') -cmd "$$VIEWS"
 query:
 	@test -n "$$Q" || { echo 'give the query: make query Q="from x"'; exit 1; }
 	@$(DUCKDB) -init /dev/null -bail -csv -cmd '.output /dev/null' \
 	  $(macros:%=-cmd '.read %') -cmd "$$VIEWS" -cmd '.output' -c "$$Q"
+
+# AGENTS.md to its marker line, then the tables and the queries in CONTEXT
+context:
+	@{ awk '$$0 == "$(mark)" {exit} 1' AGENTS.md 2>/dev/null; echo '$(mark)'; \
+	  $(db) -cmd "$$VIEWS" -c "$$CARD"; } > AGENTS.md.tmp && \
+	  mv AGENTS.md.tmp AGENTS.md
+	@echo "AGENTS.md: $$(wc -c < AGENTS.md | tr -d ' ') bytes"
+mark := <!-- make context writes the rest of this file -->
 
 # cat gives duckdb its input, so that it stays, with no prompt, until that ends
 inspect: $(page)
@@ -283,6 +292,41 @@ from (
 order by line;
 endef
 
+# the context: each model, its source, the models it reads and its columns
+# (if built; a type of over 200 characters by its name alone), then the files
+# in CONTEXT, the least recently changed first
+define CARD
+create table l as select unnest(string_split(content, chr(10))) as l
+from read_text('$(BUILD)/plan.mk');
+create table v as
+select unnest(regexp_extract(l, '^(\S+)\.view := .*"([^"]+)"\."([^"]+)"',
+  ['t', 's', 'n']))
+from l where l like '%.view := %';
+create table e as
+select unnest(regexp_extract(l, '^(\S+): (\S+)$$', ['t', 'd'])) from l;
+select '## Tables' || chr(10);
+select format('`{}.{}`, from `{}`{}:{}{}', v.s, v.n, any_value(f.d),
+  coalesce(', reads '
+    || string_agg(distinct '`' || r.s || '.' || r.n || '`', ', '), ''),
+  chr(10), coalesce(any_value(c.cols), 'not built') || chr(10))
+from v
+left join e as f on f.t = v.t and f.d like 'models/%'
+left join e as x on x.t = v.t
+left join v as r on r.t = x.d
+left join (
+  select schema_name, table_name,
+    string_agg(column_name || ' ' || if(length(data_type) > 200,
+      split_part(data_type, '(', 1), data_type), ', ' order by column_index)
+  from duckdb_columns() where database_name = 'memory' group by all
+) as c(s, n, cols) on c.s = v.s and c.n = v.n
+group by v.s, v.n order by v.s, v.n;
+$(if $(CONTEXT),select '## Queries' || chr(10);
+select format('`{}`:{}```sql{}{}{}```{}', filename, chr(10), chr(10),
+  rtrim(content, chr(10)), chr(10), chr(10))
+from read_text([$(subst $() ,$(,),$(CONTEXT:%='%'))])
+order by last_modified$(,) filename;)
+endef
+
 # a url, sent to the default browser as it is, on macOS: open, and open
 # location, drop a file url's fragment
 define BROWSE
@@ -375,4 +419,4 @@ define PASS
 $(if $(quiet),,select '$@: pass';)
 endef
 
-export PLAN PRELUDE FRESH WRITE ASSERT PASS BROWSE LOG GLOBAL
+export PLAN PRELUDE FRESH WRITE ASSERT PASS BROWSE LOG GLOBAL CARD
