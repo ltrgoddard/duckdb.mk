@@ -17,7 +17,12 @@ flags   = $(if $(findstring =,$(firstword $(MAKEFLAGS))),,$(firstword -$(MAKEFLA
 quiet   = $(findstring s,$(flags))
 page   := $(dir $(self))inspect.html
 commit := $(shell git describe --always --dirty 2>/dev/null)
-recheck = $(if $(filter-out FORCE,$?)$(findstring B,$(flags)),,$(if $($@.sources),$(run),$(db) -c) "$$FRESH" 2>/dev/null ||)
+fresh   = $(if $($@.sources),$(run),$(db) -c) "$$FRESH" 2>/dev/null
+touched = $(and $(TOUCH),$(wildcard $@))
+recheck = $(if $(touched),$(fresh) && touch $@ ||,$(if \
+  $(filter-out FORCE,$?)$(findstring B,$(flags)),,$(fresh) ||))
+from    = $(if $(touched),from read_parquet('$@$(if $(by),/*/data.parquet)'$(,) \
+  hive_partitioning := false),$(sql))
 
 all:
 clean: ; rm -rf $(BUILD)
@@ -37,11 +42,11 @@ $(BUILD)/plan.mk: $(self) $(tree) $(wildcard macros)
 	@mkdir -p $(@D) && $(db) -c "$$PLAN" > $@
 
 $(BUILD)/%.parquet: models/%.sql $(wildcard macros) $(macros)
-	@$(recheck) { mkdir -p $(@D) && $(run) "$$PRELUDE" -c "copy ($(sql)$$WRITE"; }
+	@$(recheck) { mkdir -p $(@D) && $(run) "$$PRELUDE" -c "copy ($(from)$$WRITE"; }
 
 $(filter-out %.parquet,$(models)): $(wildcard macros) $(macros)
 	@ulimit -S -n $$(ulimit -H -n); $(recheck) { rm -rf $@.tmp $@.old && \
-	  mkdir -p $(@D) && $(run) "$$PRELUDE" -c "copy ($(sql)$$WRITE" && for f in $@.tmp/*/*; do \
+	  mkdir -p $(@D) && $(run) "$$PRELUDE" -c "copy ($(from)$$WRITE" && for f in $@.tmp/*/*; do \
 	  mv "$$f" "$${f%/*}/data.parquet"; done && { mv $@ $@.old 2>/dev/null; \
 	  mv $@.tmp $@ && rm -rf $@.old; }; } || { rm -rf $@.tmp; exit 1; }
 

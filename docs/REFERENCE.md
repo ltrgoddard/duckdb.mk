@@ -57,6 +57,7 @@ All directories are optional. Run `make` from the project root.
 | `PARQUET` | none    | Extra Parquet writer options, e.g. `compression zstd, row_group_size 10000` |
 | `PORT`   | `9494`   | Port of the inspector's DuckDB |
 | `CONTEXT` | `models/**/*.sql` | Files whose text `$(BUILD)/SCHEMA.md` holds; empty for none |
+| `TOUCH`  | none     | Set to accept the built tables without running their queries (see [accepting built tables](#accepting-built-tables)) |
 
 Set them before the `include` or on the command line. `PARQUET` can also be
 set for one model or a group of them with a target-specific variable:
@@ -225,6 +226,22 @@ without a request for each object.
 
 See [tracking an external run](RECIPES.md#track-an-external-run) for a
 variable that selects a source directory.
+
+### Accepting built tables
+
+A new version of duckdb.mk can find more sources in a query, and so give a
+model a new fingerprint. A fingerprint can also change in a way that you
+know does not affect the table. To accept the tables as they are, run
+`make TOUCH=1`, optionally with targets. This is the equivalent of
+`make -t` for fingerprints:
+
+- A table with a current fingerprint is touched.
+- A table with a stale fingerprint is copied from itself, with the current
+  fingerprint and SQL.
+- A table that does not exist is built.
+
+Tests still run. Run `make` first with the old version, so that only the
+changes that you accept are left.
 
 ### Failed builds
 

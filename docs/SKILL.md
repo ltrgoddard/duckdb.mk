@@ -261,6 +261,9 @@ To change which queries it holds, edit `CONTEXT` in the Makefile.
 
 To rebuild one table, `touch` its model's file and run `make`.
 `make -B` rebuilds a target and everything it depends on.
+`make TOUCH=1` does the opposite: it accepts the built tables with their
+current fingerprints and does not run their queries. Use it after you update
+duckdb.mk, if the new version finds more sources.
 
 ## Common problems
 
